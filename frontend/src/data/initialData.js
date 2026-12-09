@@ -49,6 +49,24 @@ export const INITIAL_ACADEMY_SETTINGS = {
   ifscCode: '',
   upiId: '628943139310',
   invoiceTerms: 'The outstanding balance is payable as per the agreed programme terms. Please include the invoice number and candidate name in the payment reference.',
+  // PDF / print template customizations
+  pdfTemplate: {
+    pageSize: 'A4',
+    orientation: 'portrait',
+    accentColor: '#0891b2',
+    textColor: '#0f172a',
+    fontFamily: 'Inter, Arial, sans-serif',
+    headerLayout: 'logo-left',
+    showLogo: true,
+    showWatermark: true,
+    showOrganizationDetails: true,
+    showBankDetails: true,
+    showSignature: true,
+    showFooter: true,
+    footerText: 'Thank you for choosing Convosis Technologies',
+    termsHeading: 'Terms & Conditions',
+    borderStyle: 'subtle'
+  },
   // Academic & Feedback Policies
   minAttendanceThreshold: 75,
   overdueGraceDays: 3,

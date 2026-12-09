@@ -38,6 +38,12 @@ The backend runs `bash build.sh`, which installs Python requirements, collects s
 - Frontend: run `npm ci` and `npm run dev` from `frontend/`.
 - The frontend defaults to `http://127.0.0.1:8000` for local API requests. Set `VITE_API_URL` in the frontend build environment to override it.
 
+## PDF template customization
+
+Administrators can open **Settings → PDF Template** to customize the certificate, receipt, and invoice print views. The settings include paper size, orientation, header layout, colors, font family, logo and watermark visibility, organization and payment details, signature visibility, footer text, and the terms heading.
+
+Save the configuration before using **Print / Save PDF**. Browser print settings still control the final PDF destination and printer-specific margins.
+
 ## Data and secrets
 
 - `.env`, the local SQLite database, `.venv`, `node_modules`, Git metadata, and generated build/static output are not included.

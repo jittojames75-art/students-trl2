@@ -4,6 +4,9 @@ import { Award, Printer, X, CheckCircle2, ShieldCheck } from 'lucide-react';
 
 export default function CertificateModal({ student, onClose }) {
   const { settings } = useAcademy();
+  const template = settings.pdfTemplate || {};
+  const accentColor = template.accentColor || '#0891b2';
+  const textColor = template.textColor || '#0f172a';
 
   if (!student) return null;
 
@@ -42,32 +45,35 @@ export default function CertificateModal({ student, onClose }) {
         </div>
 
         {/* Certificate Sheet (Printable) */}
-        <div className="p-6 sm:p-8 rounded-xl bg-white border-4 border-double border-cyan-800/40 text-slate-900 shadow-sm text-center relative overflow-hidden">
+        <div
+          className={`p-6 sm:p-8 rounded-xl bg-white border-4 border-double text-slate-900 shadow-sm text-center relative overflow-hidden ${template.orientation === 'landscape' ? 'max-w-5xl mx-auto' : ''}`}
+          style={{ borderColor: `${accentColor}66`, color: textColor, fontFamily: template.fontFamily || 'Inter, Arial, sans-serif' }}
+        >
           
           {/* Subtle Background Seal */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-5 pointer-events-none">
+          {template.showWatermark !== false && <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-5 pointer-events-none">
             <img src="/assets/convosis-logo.jpg" alt="Watermark" className="w-96 h-96 object-contain" />
-          </div>
+          </div>}
 
           {/* Top Brand Header */}
           <div className="flex flex-col items-center justify-center space-y-1 relative z-10">
-            <img 
+            {template.showLogo !== false && <img 
               src="/assets/convosis-logo-full.png" 
               alt="CONVOSIS" 
               className="h-10 w-auto object-contain mix-blend-multiply" 
-            />
+            />}
 
-            <div className="text-[10px] font-bold text-slate-700 uppercase tracking-widest mt-1">
+            {template.showOrganizationDetails !== false && <div className="text-[10px] font-bold text-slate-700 uppercase tracking-widest mt-1">
               Convosis Technologies Private Limited
-            </div>
-            <div className="text-[9px] text-slate-400">
+            </div>}
+            {template.showOrganizationDetails !== false && <div className="text-[9px] text-slate-400">
               Department of Technical Training & Professional Excellence
-            </div>
+            </div>}
           </div>
 
           {/* Certificate Title */}
           <div className="my-5 relative z-10">
-            <div className="text-xs font-serif tracking-widest uppercase text-cyan-800 font-bold">
+            <div className="text-xs font-serif tracking-widest uppercase font-bold" style={{ color: accentColor }}>
               Certificate of Academic & Project Completion
             </div>
             <div className="text-[11px] text-slate-500 mt-1 italic font-serif">
@@ -96,11 +102,11 @@ export default function CertificateModal({ student, onClose }) {
 
           {/* Signatures & Seal */}
           <div className="mt-8 pt-4 border-t border-slate-200 grid grid-cols-3 gap-2 items-end text-center relative z-10 text-[10px]">
-            <div>
+            {template.showSignature !== false && <div>
               <div className="font-serif italic text-xs text-slate-800">Alistair Vance</div>
               <div className="h-0.5 w-24 bg-slate-400 mx-auto my-1" />
               <div className="font-semibold text-slate-600">Director of Academics</div>
-            </div>
+            </div>}
 
             {/* Official Center Verification Seal */}
             <div className="flex flex-col items-center">
@@ -112,12 +118,16 @@ export default function CertificateModal({ student, onClose }) {
               </span>
             </div>
 
-            <div>
+            {template.showSignature !== false && <div>
               <div className="font-serif italic text-xs text-slate-800">Executive Council</div>
               <div className="h-0.5 w-24 bg-slate-400 mx-auto my-1" />
               <div className="font-semibold text-slate-600">Convosis Technologies Pvt. Ltd.</div>
-            </div>
+            </div>}
           </div>
+
+          {template.showFooter !== false && <div className="mt-5 pt-2 border-t border-slate-100 text-[9px] text-slate-400 relative z-10">
+            {template.footerText || 'Thank you for choosing Convosis Technologies'}
+          </div>}
 
         </div>
 
