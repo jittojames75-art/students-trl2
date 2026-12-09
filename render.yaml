@@ -32,8 +32,6 @@ services:
     name: convosis-finance-frontend
     runtime: static
     rootDir: frontend
-    region: singapore
-    plan: free
     buildCommand: "npm ci && npm run build"
     staticPublishPath: dist
     envVars:
