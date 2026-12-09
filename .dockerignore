@@ -1,0 +1,16 @@
+# Local dependencies and outputs
+.git
+.venv
+venv
+frontend/node_modules
+frontend/dist
+__pycache__
+*.pyc
+*.sqlite3
+staticfiles
+media
+
+# Secrets
+.env
+.env.*
+*.env

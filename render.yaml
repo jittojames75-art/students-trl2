@@ -1,0 +1,49 @@
+databases:
+  - name: convosis-finance-postgres
+    databaseName: convosis_finance
+    user: convosis_finance_user
+    plan: free
+    region: singapore
+
+services:
+  # Django REST API (Django project files are at repository root)
+  - type: web
+    name: convosis-finance-backend
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: "bash build.sh"
+    startCommand: "gunicorn config.wsgi:application --bind 0.0.0.0:$PORT"
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: convosis-finance-postgres
+          property: connectionString
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+
+  # React + Vite static frontend
+  - type: web
+    name: convosis-finance-frontend
+    runtime: static
+    rootDir: frontend
+    region: singapore
+    plan: free
+    buildCommand: "npm ci && npm run build"
+    staticPublishPath: dist
+    envVars:
+      # api.js adds https:// and /api to this backend hostname.
+      - key: VITE_API_URL
+        fromService:
+          name: convosis-finance-backend
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
