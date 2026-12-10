@@ -654,13 +654,13 @@ export function AcademyProvider({ children }) {
     addToast('All active sessions have been signed out.', 'info');
   };
 
-  const login = async (userOrEmail, password, orgNumber = '') => {
-    const res = await ConvosisApi.login(userOrEmail, password, orgNumber);
+  const login = async (userOrEmail, password) => {
+    const res = await ConvosisApi.login(userOrEmail, password);
     const user = {
       ...res.user,
       fullName: `${res.user.first_name || ''} ${res.user.last_name || ''}`.trim() || res.user.username,
       role: res.user.role || (res.user.is_superuser ? 'Super Admin' : 'Admin / Faculty'),
-      orgNumber: res.user.organization_number || organization.orgNumber
+      orgNumber: res.organization?.org_number || res.user.organization_number || organization.orgNumber
     };
 
     setCurrentUser(user);
@@ -687,7 +687,7 @@ export function AcademyProvider({ children }) {
       ...res.user,
       fullName: userData.full_name || res.user.username,
       role: userData.role || 'Admin',
-      orgNumber: userData.org_number || organization.orgNumber
+      orgNumber: res.organization?.org_number || res.user.organization_number || organization.orgNumber
     };
 
     setCurrentUser(user);
@@ -695,6 +695,14 @@ export function AcademyProvider({ children }) {
       const filtered = prev.filter(s => s.username !== user.username);
       return [...filtered, user];
     });
+
+    if (res.organization) {
+      setOrganization({
+        ...organization,
+        ...res.organization,
+        orgNumber: res.organization.org_number || organization.orgNumber
+      });
+    }
 
     addToast(`Account created! Welcome to Convosis, ${user.fullName}.`, 'success');
     refreshUsers();

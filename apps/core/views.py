@@ -7,7 +7,7 @@ from .models import SharedRecord
 from django.contrib.auth import get_user_model
 from django.db.models import Sum
 from apps.core.models import Organization, UserProfile
-from apps.core.serializers import OrganizationSerializer, UserSerializer, RegisterSerializer, LoginSerializer
+from apps.core.serializers import OrganizationSerializer, UserSerializer, RegisterSerializer, LoginSerializer, get_primary_organization
 from apps.programs.models import Program
 from apps.students.models import Student, Installment, PaymentReceipt
 from apps.attendance.models import AttendanceRecord
@@ -94,13 +94,7 @@ class OrganizationViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def current(self, request):
         """Retrieve the primary active organization"""
-        org = Organization.objects.first()
-        if not org:
-            org = Organization.objects.create(
-                org_number='CV-ORG-2026',
-                name='Convosis Technologies Private Limited',
-                legal_name='Convosis Technologies Private Limited'
-            )
+        org = get_primary_organization()
         return Response(OrganizationSerializer(org).data)
 
 
@@ -110,9 +104,11 @@ class RegisterView(views.APIView):
         if serializer.is_valid():
             user = serializer.save()
             user_data = UserSerializer(user).data
+            organization = user.profile.organization
             return Response({
                 "message": "User registered successfully",
                 "user": user_data,
+                "organization": OrganizationSerializer(organization).data,
                 "token": str(uuid.uuid4())
             }, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -123,21 +119,24 @@ class LoginView(views.APIView):
         serializer = LoginSerializer(data=request.data)
         if serializer.is_valid():
             user = serializer.validated_data['user']
+            organization = get_primary_organization()
+            profile, _ = UserProfile.objects.get_or_create(
+                user=user,
+                defaults={
+                    'organization': organization,
+                    'role': 'Super Admin' if user.is_superuser else ('Admin / Faculty' if user.is_staff else 'Staff'),
+                },
+            )
+            if profile.organization_id is None:
+                profile.organization = organization
+                profile.save(update_fields=['organization'])
+            organization = profile.organization
             user_data = UserSerializer(user).data
-            
-            # Fetch user's organization
-            org = None
-            if hasattr(user, 'profile') and user.profile.organization:
-                org = OrganizationSerializer(user.profile.organization).data
-            else:
-                primary_org = Organization.objects.first()
-                if primary_org:
-                    org = OrganizationSerializer(primary_org).data
 
             return Response({
                 "message": "Login successful",
                 "user": user_data,
-                "organization": org,
+                "organization": OrganizationSerializer(organization).data,
                 "token": str(uuid.uuid4())
             }, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

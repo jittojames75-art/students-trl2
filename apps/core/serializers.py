@@ -1,9 +1,21 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.contrib.auth import authenticate
+from django.db import transaction
 from apps.core.models import Organization, UserProfile
 
 User = get_user_model()
+
+
+def get_primary_organization():
+    organization = Organization.objects.order_by('created_at').first()
+    if organization is None:
+        organization = Organization.objects.create(
+            org_number=Organization.generate_unique_number(),
+            name='Convosis Technologies Private Limited',
+            legal_name='Convosis Technologies Private Limited',
+        )
+    return organization
 
 class OrganizationSerializer(serializers.ModelSerializer):
     members_count = serializers.SerializerMethodField()
@@ -62,27 +74,23 @@ class UserSerializer(serializers.ModelSerializer):
     def get_organization_number(self, obj):
         if hasattr(obj, 'profile') and obj.profile.organization:
             return obj.profile.organization.org_number
-        return 'CV-ORG-2026'
+        return get_primary_organization().org_number
 
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=6)
     full_name = serializers.CharField(write_only=True, required=False, default='')
     role = serializers.CharField(write_only=True, required=False, default='Admin')
-    org_number = serializers.CharField(write_only=True, required=False, default='')
-    org_name = serializers.CharField(write_only=True, required=False, default='')
-
     class Meta:
         model = User
-        fields = ['username', 'email', 'password', 'full_name', 'role', 'org_number', 'org_name']
+        fields = ['username', 'email', 'password', 'full_name', 'role']
 
+    @transaction.atomic
     def create(self, validated_data):
         username = validated_data['username']
         email = validated_data.get('email', '')
         password = validated_data['password']
         full_name = validated_data.get('full_name', '')
         role = validated_data.get('role', 'Admin')
-        org_number = validated_data.get('org_number', '').strip()
-        org_name = validated_data.get('org_name', '').strip()
 
         first_name = full_name.split(' ')[0] if full_name else username
         last_name = ' '.join(full_name.split(' ')[1:]) if full_name and ' ' in full_name else ''
@@ -101,27 +109,9 @@ class RegisterSerializer(serializers.ModelSerializer):
             user.is_superuser = True
         user.save()
 
-        # Find or create Organization
-        organization = None
-        if org_number:
-            try:
-                organization = Organization.objects.get(org_number=org_number)
-            except Organization.DoesNotExist:
-                # Create with that unique org_number
-                organization = Organization.objects.create(
-                    org_number=org_number,
-                    name=org_name or 'Convosis Technologies Private Limited',
-                    legal_name=org_name or 'Convosis Technologies Private Limited'
-                )
-        else:
-            # Default to the primary organization or create one
-            organization = Organization.objects.first()
-            if not organization:
-                organization = Organization.objects.create(
-                    org_number='CV-ORG-2026',
-                    name='Convosis Technologies Private Limited',
-                    legal_name='Convosis Technologies Private Limited'
-                )
+        # All new users join the primary organization. If this is the first
+        # account, create that organization with a unique number automatically.
+        organization = get_primary_organization()
 
         # Create Profile
         UserProfile.objects.create(
@@ -135,7 +125,6 @@ class RegisterSerializer(serializers.ModelSerializer):
 class LoginSerializer(serializers.Serializer):
     username = serializers.CharField()
     password = serializers.CharField(write_only=True)
-    org_number = serializers.CharField(required=False, default='', allow_blank=True)
 
     def validate(self, data):
         username_or_email = data.get('username')

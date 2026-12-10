@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import { useAcademy } from '../context/AcademyContext';
-import { ConvosisApi } from '../services/api';
 import { 
   User, 
   Mail, 
   Lock, 
-  Building2, 
   Eye, 
   EyeOff, 
   ArrowRight, 
@@ -14,12 +12,11 @@ import {
   KeyRound,
   ShieldCheck,
   Check,
-  RefreshCw,
   Sparkles
 } from 'lucide-react';
 
 export default function LoginPage() {
-  const { login, register, organization } = useAcademy();
+  const { login, register } = useAcademy();
 
   const [mode, setMode] = useState('signin'); // 'signin' or 'signup'
   const [username, setUsername] = useState('');
@@ -27,31 +24,9 @@ export default function LoginPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('Admin');
-  const [orgNumber, setOrgNumber] = useState(organization?.orgNumber || 'CV-ORG-2026');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [orgValidation, setOrgValidation] = useState(null);
-
-  const handleVerifyOrg = async (code) => {
-    if (!code) return;
-    try {
-      const res = await ConvosisApi.verifyOrgNumber(code);
-      setOrgValidation({
-        isUnique: res.is_unique,
-        message: res.message
-      });
-    } catch {
-      setOrgValidation({ isUnique: true, message: 'Valid format' });
-    }
-  };
-
-  const generateUniqueOrgCode = () => {
-    const randomHex = Math.random().toString(36).substring(2, 7).toUpperCase();
-    const newCode = `CV-ORG-${randomHex}`;
-    setOrgNumber(newCode);
-    handleVerifyOrg(newCode);
-  };
 
   const handleSignIn = async (e) => {
     e?.preventDefault();
@@ -62,7 +37,7 @@ export default function LoginPage() {
     setErrorMsg('');
     setLoading(true);
     try {
-      await login(username, password, orgNumber);
+      await login(username, password);
     } catch (err) {
       setErrorMsg(err.message || 'Login failed. Please check your credentials.');
     } finally {
@@ -84,8 +59,7 @@ export default function LoginPage() {
         email,
         password,
         full_name: fullName || username,
-        role,
-        org_number: orgNumber
+        role
       });
     } catch (err) {
       setErrorMsg(err.message || 'Registration failed.');
@@ -117,10 +91,6 @@ export default function LoginPage() {
             <p className="text-xs font-semibold text-slate-600">
               Convosis Technologies Private Limited
             </p>
-            <div className="mt-2 flex items-center gap-1.5 text-[10px] font-mono font-bold text-cyan-800 bg-cyan-50 px-2.5 py-0.5 rounded-full border border-cyan-200">
-              <Building2 className="w-3 h-3 text-cyan-600" />
-              <span>Organization: {organization?.orgNumber || 'CV-ORG-2026'}</span>
-            </div>
           </div>
 
           {/* Mode Switcher */}
@@ -203,22 +173,6 @@ export default function LoginPage() {
                   >
                     {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Organization Number
-                </label>
-                <div className="relative">
-                  <Building2 className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={orgNumber}
-                    onChange={(e) => setOrgNumber(e.target.value)}
-                    placeholder="Enter organization number (e.g. CV-ORG-2026)"
-                    className="w-full pl-8 pr-3 py-1.5 text-xs font-mono font-bold glass-input rounded-lg border border-slate-200 outline-hidden focus:border-cyan-500"
-                  />
                 </div>
               </div>
 
@@ -306,43 +260,6 @@ export default function LoginPage() {
                     className="w-full pl-8 pr-3 py-1.5 text-xs glass-input rounded-lg border border-slate-200 outline-hidden focus:border-cyan-500"
                   />
                 </div>
-              </div>
-
-              {/* Unique Organization Number */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-[11px] font-bold text-slate-700">
-                    Unique Organization Number *
-                  </label>
-                  <button
-                    type="button"
-                    onClick={generateUniqueOrgCode}
-                    className="text-[10px] text-cyan-700 hover:text-cyan-900 flex items-center gap-1 font-semibold cursor-pointer"
-                  >
-                    <RefreshCw className="w-2.5 h-2.5" />
-                    <span>Generate New</span>
-                  </button>
-                </div>
-                <div className="relative">
-                  <Building2 className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    required
-                    value={orgNumber}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setOrgNumber(val);
-                      handleVerifyOrg(val);
-                    }}
-                    placeholder="CV-ORG-2026"
-                    className="w-full pl-8 pr-3 py-1.5 text-xs font-mono font-bold glass-input rounded-lg border border-slate-200 outline-hidden focus:border-cyan-500"
-                  />
-                </div>
-                {orgValidation && (
-                  <p className={`text-[10px] mt-0.5 ${orgValidation.isUnique ? 'text-emerald-600' : 'text-amber-600'}`}>
-                    {orgValidation.message}
-                  </p>
-                )}
               </div>
 
               <div>

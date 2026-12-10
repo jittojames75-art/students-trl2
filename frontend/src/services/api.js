@@ -97,11 +97,11 @@ export const ConvosisApi = {
   },
 
   // Authentication & Multi-User Support
-  async login(username, password, orgNumber = '') {
+  async login(username, password) {
     const res = await fetch(`${API_BASE_URL}/auth/login/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password, org_number: orgNumber })
+      body: JSON.stringify({ username, password })
     });
     const data = await parseJsonResponse(res, 'Login failed.');
     if (!res.ok) {
@@ -119,7 +119,7 @@ export const ConvosisApi = {
     });
     const data = await parseJsonResponse(res, 'Registration failed.');
     if (!res.ok) {
-      const msg = data.username?.[0] || data.email?.[0] || data.org_number?.[0] || data.password?.[0] || 'Registration failed.';
+      const msg = data.username?.[0] || data.email?.[0] || data.password?.[0] || 'Registration failed.';
       throw new Error(msg);
     }
     return data;
