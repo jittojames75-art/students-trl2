@@ -92,6 +92,12 @@ if DATABASE_URL:
             'OPTIONS': db_options,
         }
     }
+    # Explicit source alias for the one-time, non-destructive SQLite import.
+    # This file is never used as the production database or modified by the importer.
+    DATABASES['legacy_sqlite'] = {
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'convosis_local.sqlite3',
+    }
 else:
     # Local development fallback only. Render's Blueprint always sets DATABASE_URL.
     DATABASES = {
@@ -100,6 +106,7 @@ else:
             'NAME': BASE_DIR / 'convosis_local.sqlite3',
         }
     }
+    DATABASES['legacy_sqlite'] = DATABASES['default']
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [

@@ -13,7 +13,7 @@ from apps.programs.views import ProgramViewSet, ModuleViewSet, SubModuleViewSet
 from apps.students.views import StudentViewSet, InstallmentViewSet, PaymentReceiptViewSet, StudentFeedbackViewSet
 from apps.attendance.views import AttendanceRecordViewSet
 from apps.communications.views import EmailTemplateViewSet, EmailLogViewSet, TriggerReminderAPIView
-from apps.core.views import UserViewSet, OrganizationViewSet, RegisterView, LoginView, AdminStatsView
+from apps.core.views import UserViewSet, OrganizationViewSet, RegisterView, LoginView, AdminStatsView, SharedDataView
 
 
 @api_view(['GET'])
@@ -59,5 +59,6 @@ urlpatterns = [
     path('api/auth/register/', RegisterView.as_view(), name='api-register'),
     path('api/auth/login/', LoginView.as_view(), name='api-login'),
     path('api/admin/stats/', AdminStatsView.as_view(), name='admin-stats'),
+    path('api/shared-data/', SharedDataView.as_view(), name='shared-data'),
     path('api/trigger-due-reminders/', TriggerReminderAPIView.as_view(), name='trigger-reminders'),
 ]

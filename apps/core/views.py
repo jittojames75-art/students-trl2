@@ -1,6 +1,9 @@
 from rest_framework import status, views, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
+from django.db import transaction
+from .models import SharedRecord
 from django.contrib.auth import get_user_model
 from django.db.models import Sum
 from apps.core.models import Organization, UserProfile
@@ -11,6 +14,63 @@ from apps.attendance.models import AttendanceRecord
 import uuid
 
 User = get_user_model()
+
+
+class SharedDataView(APIView):
+    """Read and merge frontend state without deleting any stored records."""
+    COLLECTIONS = {
+        'courses', 'internships', 'dualPrograms', 'students', 'emailTemplates',
+        'emailLogs', 'attendanceRecords', 'settings', 'organization',
+        'studentFeedbacks', 'companyLogo', 'companySignature',
+    }
+
+    def get(self, request):
+        organization_key = request.query_params.get('organization', 'default')[:64]
+        records = SharedRecord.objects.filter(organization_key=organization_key, is_deleted=False)
+        data = {name: [] for name in self.COLLECTIONS}
+        for record in records:
+            data.setdefault(record.collection, []).append(record.data)
+        # Single-value settings are represented as singleton records.
+        for name in ('settings', 'organization', 'companyLogo', 'companySignature'):
+            values = data.get(name, [])
+            data[name] = values[-1] if values else None
+        return Response({'collections': data})
+
+    def put(self, request):
+        organization_key = str(request.data.get('organization', 'default'))[:64]
+        collections = request.data.get('collections', {})
+        if not isinstance(collections, dict):
+            return Response({'detail': 'collections must be an object'}, status=status.HTTP_400_BAD_REQUEST)
+        saved = 0
+        with transaction.atomic():
+            for name, value in collections.items():
+                if name not in self.COLLECTIONS or value is None:
+                    continue
+                items = value if isinstance(value, list) else [value]
+                for index, item in enumerate(items):
+                    if not isinstance(item, dict):
+                        item = {'value': item}
+                    record_id = str(item.get('id') or item.get('studentId') or f'{name}-{index}')
+                    SharedRecord.objects.update_or_create(
+                        organization_key=organization_key,
+                        collection=name,
+                        record_id=record_id,
+                        # Do not revive tombstones from a stale browser snapshot.
+                        defaults={'data': item},
+                    )
+                    saved += 1
+        return Response({'saved': saved})
+
+    def delete(self, request):
+        organization_key = str(request.data.get('organization', 'default'))[:64]
+        collection = request.data.get('collection')
+        record_id = str(request.data.get('id', ''))
+        if collection not in self.COLLECTIONS or not record_id:
+            return Response({'detail': 'A valid collection and id are required'}, status=status.HTTP_400_BAD_REQUEST)
+        changed = SharedRecord.objects.filter(
+            organization_key=organization_key, collection=collection, record_id=record_id,
+        ).update(is_deleted=True)
+        return Response({'deleted': changed})
 
 class OrganizationViewSet(viewsets.ModelViewSet):
     queryset = Organization.objects.all().order_by('-created_at')

@@ -31,6 +31,32 @@ async function parseJsonResponse(res, fallbackMessage) {
  * Convosis Django REST API Client
  */
 export const ConvosisApi = {
+  async getSharedData(organization = 'default') {
+    const res = await fetch(`${API_BASE_URL}/shared-data/?organization=${encodeURIComponent(organization)}`);
+    if (!res.ok) throw new Error('Failed to load shared database data');
+    return res.json();
+  },
+
+  async saveSharedData(organization, collections) {
+    const res = await fetch(`${API_BASE_URL}/shared-data/`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ organization, collections })
+    });
+    if (!res.ok) throw new Error(await parseError(res, 'Failed to save shared database data'));
+    return res.json();
+  },
+
+  async deleteSharedRecord(organization, collection, id) {
+    const res = await fetch(`${API_BASE_URL}/shared-data/`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ organization, collection, id })
+    });
+    if (!res.ok) throw new Error(await parseError(res, 'Failed to remove shared record'));
+    return res.json();
+  },
+
   // Check backend server status
   async checkHealth() {
     try {

@@ -41,3 +41,22 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return f"{self.user.username} ({self.role})"
+
+
+class SharedRecord(models.Model):
+    """Lossless storage for frontend records not represented by relational models."""
+    organization_key = models.CharField(max_length=64, default='default', db_index=True)
+    collection = models.CharField(max_length=64, db_index=True)
+    record_id = models.CharField(max_length=255)
+    data = models.JSONField(default=dict)
+    is_deleted = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['organization_key', 'collection', 'record_id'], name='unique_shared_record')
+        ]
+        ordering = ['collection', 'record_id']
+
+    def __str__(self):
+        return f"{self.organization_key}/{self.collection}/{self.record_id}"

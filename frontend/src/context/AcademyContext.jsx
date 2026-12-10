@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   INITIAL_COURSES,
   INITIAL_INTERNSHIPS,
@@ -14,7 +14,17 @@ import confetti from 'canvas-confetti';
 
 const AcademyContext = createContext();
 
+function preserveInvalidStorageValue(key) {
+  const rawValue = localStorage.getItem(key);
+  if (rawValue !== null && localStorage.getItem(`${key}_recovery_backup`) === null) {
+    localStorage.setItem(`${key}_recovery_backup`, rawValue);
+  }
+}
+
 export function AcademyProvider({ children }) {
+  const sharedHydrated = useRef(false);
+  const sharedSynced = useRef(null);
+  const sharedSaveQueue = useRef(Promise.resolve());
   // Fixed permanent Minimal Light Theme
   const theme = 'theme-minimal-light';
   const setTheme = () => { }; // no-op since fixed theme requested
@@ -28,13 +38,9 @@ export function AcademyProvider({ children }) {
     if (!saved) return [];
     try {
       const parsed = JSON.parse(saved);
-      // Clean out legacy USD pricing data ($1200 / $1800)
-      if (Array.isArray(parsed) && parsed.some(c => (c.feeStructure?.fullAmount || c.fullAmount || 0) < 5000)) {
-        localStorage.removeItem('nexus_courses');
-        return [];
-      }
       return Array.isArray(parsed) ? parsed : [];
     } catch {
+      preserveInvalidStorageValue('nexus_courses');
       return [];
     }
   });
@@ -44,13 +50,9 @@ export function AcademyProvider({ children }) {
     if (!saved) return [];
     try {
       const parsed = JSON.parse(saved);
-      // Clean out legacy USD pricing data ($900)
-      if (Array.isArray(parsed) && parsed.some(i => (i.feeStructure?.fullAmount || i.fullAmount || 0) < 5000)) {
-        localStorage.removeItem('nexus_internships');
-        return [];
-      }
       return Array.isArray(parsed) ? parsed : [];
     } catch {
+      preserveInvalidStorageValue('nexus_internships');
       return [];
     }
   });
@@ -60,12 +62,9 @@ export function AcademyProvider({ children }) {
     if (!saved) return [];
     try {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.some(d => (d.feeStructure?.fullAmount || d.fullAmount || 0) < 10000)) {
-        localStorage.removeItem('nexus_dual_programs');
-        return [];
-      }
       return Array.isArray(parsed) ? parsed : [];
     } catch {
+      preserveInvalidStorageValue('nexus_dual_programs');
       return [];
     }
   });
@@ -75,20 +74,20 @@ export function AcademyProvider({ children }) {
     if (!saved) return [];
     try {
       const parsed = JSON.parse(saved);
-      // Clean out legacy dummy test candidate records
-      if (Array.isArray(parsed) && parsed.some(s => s.id?.startsWith('STU-100'))) {
-        localStorage.removeItem('nexus_students');
-        return [];
-      }
-      return parsed;
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
+      preserveInvalidStorageValue('nexus_students');
       return [];
     }
   });
 
   const [emailTemplates, setEmailTemplates] = useState(() => {
     const saved = localStorage.getItem('nexus_templates');
-    return saved ? JSON.parse(saved) : INITIAL_EMAIL_TEMPLATES;
+    if (!saved) return INITIAL_EMAIL_TEMPLATES;
+    try { return JSON.parse(saved); } catch {
+      preserveInvalidStorageValue('nexus_templates');
+      return INITIAL_EMAIL_TEMPLATES;
+    }
   });
 
   const [emailLogs, setEmailLogs] = useState(() => {
@@ -96,12 +95,9 @@ export function AcademyProvider({ children }) {
     if (!saved) return [];
     try {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.some(l => l.id?.startsWith('log-10'))) {
-        localStorage.removeItem('nexus_email_logs');
-        return [];
-      }
-      return parsed;
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
+      preserveInvalidStorageValue('nexus_email_logs');
       return [];
     }
   });
@@ -111,12 +107,9 @@ export function AcademyProvider({ children }) {
     if (!saved) return [];
     try {
       const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.some(a => a.studentId?.startsWith('STU-100'))) {
-        localStorage.removeItem('nexus_attendance');
-        return [];
-      }
-      return parsed;
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
+      preserveInvalidStorageValue('nexus_attendance');
       return [];
     }
   });
@@ -141,7 +134,7 @@ export function AcademyProvider({ children }) {
           currencyCode: 'INR',
           ...parsed
         };
-      } catch { }
+      } catch { preserveInvalidStorageValue('convosis_organization'); }
     }
     return {
       id: 1,
@@ -171,7 +164,7 @@ export function AcademyProvider({ children }) {
           currency: parsed.currency || '₹',
           currencyCode: parsed.currencyCode || 'INR'
         };
-      } catch { }
+      } catch { preserveInvalidStorageValue('nexus_settings'); }
     }
     return INITIAL_ACADEMY_SETTINGS;
   });
@@ -183,7 +176,7 @@ export function AcademyProvider({ children }) {
       try {
         const parsed = JSON.parse(saved);
         return Array.isArray(parsed) ? parsed : [];
-      } catch { }
+      } catch { preserveInvalidStorageValue('nexus_student_feedbacks'); }
     }
     return [];
   });
@@ -208,6 +201,8 @@ export function AcademyProvider({ children }) {
   const removeCompanyLogo = () => {
     setCompanyLogo(null);
     localStorage.removeItem('convosis_company_logo');
+    ConvosisApi.deleteSharedRecord(organization?.orgNumber || 'default', 'companyLogo', 'companyLogo-0')
+      .catch((err) => console.warn('Shared logo deletion notice:', err));
     addToast('Organization logo reset to default.', 'info');
   };
 
@@ -230,6 +225,8 @@ export function AcademyProvider({ children }) {
   const removeCompanySignature = () => {
     setCompanySignature(null);
     localStorage.removeItem('convosis_company_signature');
+    ConvosisApi.deleteSharedRecord(organization?.orgNumber || 'default', 'companySignature', 'companySignature-0')
+      .catch((err) => console.warn('Shared signature deletion notice:', err));
     addToast('Company authorised signature reset to default.', 'info');
   };
 
@@ -420,12 +417,120 @@ export function AcademyProvider({ children }) {
     try {
       const data = await ConvosisApi.getFeedbacks();
       if (Array.isArray(data)) {
-        setStudentFeedbacks(data.map(mapBackendFeedback));
+        setStudentFeedbacks((local) => {
+          const byId = new Map(local.map((item) => [String(item.id), item]));
+          data.map(mapBackendFeedback).forEach((item) => byId.set(String(item.id), item));
+          return [...byId.values()];
+        });
       }
     } catch {
       // Keep local storage feedbacks if offline
     }
   };
+
+  // Import this browser's existing data once, merge it with shared records, and
+  // keep localStorage intact as a recoverable copy. Existing shared rows win ID
+  // collisions; local-only records are added rather than discarded.
+  useEffect(() => {
+    let active = true;
+    const orgKey = organization?.orgNumber || 'default';
+    const mergeRecords = (localRows, sharedRows) => {
+      const local = Array.isArray(localRows) ? localRows : [];
+      const shared = Array.isArray(sharedRows) ? sharedRows : [];
+      const byId = new Map();
+      local.forEach((row, index) => byId.set(String(row?.id ?? row?.studentId ?? `local-${index}`), row));
+      shared.forEach((row, index) => byId.set(String(row?.id ?? row?.studentId ?? `shared-${index}`), row));
+      return [...byId.values()];
+    };
+
+    ConvosisApi.getSharedData(orgKey).then(({ collections = {} }) => {
+      if (!active) return;
+      sharedSynced.current = {
+        courses: collections.courses || [],
+        internships: collections.internships || [],
+        dualPrograms: collections.dualPrograms || [],
+        students: collections.students || [],
+        emailTemplates: collections.emailTemplates || [],
+        emailLogs: collections.emailLogs || [],
+        attendanceRecords: collections.attendanceRecords || [],
+        studentFeedbacks: collections.studentFeedbacks || [],
+        settings: collections.settings || null,
+        organization: collections.organization || null,
+        companyLogo: collections.companyLogo?.value || null,
+        companySignature: collections.companySignature?.value || null
+      };
+      setCourses((local) => mergeRecords(local, collections.courses));
+      setInternships((local) => mergeRecords(local, collections.internships));
+      setDualPrograms((local) => mergeRecords(local, collections.dualPrograms));
+      setStudents((local) => mergeRecords(local, collections.students));
+      setEmailTemplates((local) => mergeRecords(local, collections.emailTemplates));
+      setEmailLogs((local) => mergeRecords(local, collections.emailLogs));
+      setAttendanceRecords((local) => mergeRecords(local, collections.attendanceRecords));
+      setStudentFeedbacks((local) => mergeRecords(local, collections.studentFeedbacks));
+      if (collections.settings) setSettings((local) => ({ ...local, ...collections.settings }));
+      if (collections.organization) setOrganization((local) => ({ ...local, ...collections.organization }));
+      if (collections.companyLogo?.value) setCompanyLogo(collections.companyLogo.value);
+      if (collections.companySignature?.value) setCompanySignature(collections.companySignature.value);
+      sharedHydrated.current = true;
+    }).catch((error) => {
+      // Keep the locally cached data usable when the API is unavailable.
+      console.warn('Shared database unavailable; retaining local data:', error);
+      if (active) {
+        sharedSynced.current = {};
+        sharedHydrated.current = true;
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!sharedHydrated.current) return;
+    const current = {
+      courses, internships, dualPrograms, students, emailTemplates, emailLogs,
+      attendanceRecords, settings, organization, studentFeedbacks,
+      companyLogo, companySignature
+    };
+    const arrays = ['courses', 'internships', 'dualPrograms', 'students', 'emailTemplates',
+      'emailLogs', 'attendanceRecords', 'studentFeedbacks'];
+    const keyFor = (row, index) => String(row?.id ?? row?.studentId ?? `${index}`);
+    const collections = {};
+    arrays.forEach((name) => {
+      const previous = sharedSynced.current?.[name] || [];
+      const previousById = new Map(previous.map((row, index) => [keyFor(row, index), row]));
+      const changed = (current[name] || []).filter((row, index) =>
+        JSON.stringify(previousById.get(keyFor(row, index))) !== JSON.stringify(row));
+      if (changed.length) collections[name] = changed;
+    });
+    ['settings', 'organization'].forEach((name) => {
+      if (JSON.stringify(sharedSynced.current?.[name] ?? null) !== JSON.stringify(current[name] ?? null)
+          && current[name]) collections[name] = current[name];
+    });
+    ['companyLogo', 'companySignature'].forEach((name) => {
+      if (sharedSynced.current?.[name] !== current[name] && current[name]) {
+        collections[name] = { value: current[name] };
+      }
+    });
+    if (!Object.keys(collections).length) return;
+
+    sharedSaveQueue.current = sharedSaveQueue.current.then(() =>
+      ConvosisApi.saveSharedData(organization?.orgNumber || 'default', collections)
+    ).then(() => {
+      const baseline = { ...(sharedSynced.current || {}) };
+      Object.entries(collections).forEach(([name, value]) => {
+        if (arrays.includes(name)) {
+          const byId = new Map((baseline[name] || []).map((row, index) => [keyFor(row, index), row]));
+          value.forEach((row, index) => byId.set(keyFor(row, index), row));
+          baseline[name] = [...byId.values()];
+        } else if (name === 'companyLogo' || name === 'companySignature') {
+          baseline[name] = value.value;
+        } else {
+          baseline[name] = value;
+        }
+      });
+      sharedSynced.current = baseline;
+    }).catch((error) => console.warn('Shared database save failed; local copy retained:', error));
+  }, [courses, internships, dualPrograms, students, emailTemplates, emailLogs,
+    attendanceRecords, settings, organization, studentFeedbacks, companyLogo, companySignature]);
 
   useEffect(() => {
     refreshFeedbacks();
@@ -1036,9 +1141,21 @@ export function AcademyProvider({ children }) {
   // Delete candidate admission record
   const deleteStudent = async (studentId) => {
     const student = students.find((s) => s.id === studentId);
+    attendanceRecords.filter((r) => r.studentId === studentId).forEach((r) => {
+      ConvosisApi.deleteSharedRecord(organization?.orgNumber || 'default', 'attendanceRecords', r.id)
+        .catch((err) => console.warn('Shared attendance deletion notice:', err));
+    });
+    emailLogs.filter((l) => l.studentId === studentId).forEach((log) => {
+      ConvosisApi.deleteSharedRecord(organization?.orgNumber || 'default', 'emailLogs', log.id)
+        .catch((err) => console.warn('Shared email log deletion notice:', err));
+    });
     setStudents((prev) => prev.filter((s) => s.id !== studentId));
     setAttendanceRecords((prev) => prev.filter((r) => r.studentId !== studentId));
     setEmailLogs((prev) => prev.filter((l) => l.studentId !== studentId));
+    ['students'].forEach((collection) => {
+      ConvosisApi.deleteSharedRecord(organization?.orgNumber || 'default', collection, studentId)
+        .catch((err) => console.warn('Shared record deletion notice:', err));
+    });
 
     try {
       await ConvosisApi.deleteStudent(studentId);
@@ -1159,6 +1276,10 @@ export function AcademyProvider({ children }) {
     setCourses((prev) => prev.filter((c) => c.id !== programId));
     setInternships((prev) => prev.filter((i) => i.id !== programId));
     setDualPrograms((prev) => prev.filter((d) => d.id !== programId));
+    ['courses', 'internships', 'dualPrograms'].forEach((collection) => {
+      ConvosisApi.deleteSharedRecord(organization?.orgNumber || 'default', collection, programId)
+        .catch((err) => console.warn('Shared record deletion notice:', err));
+    });
 
     try {
       await ConvosisApi.deleteProgram(programId);
@@ -1374,6 +1495,12 @@ export function AcademyProvider({ children }) {
       addToast('Restricted: Only Super Admin or Admin can clear programs.', 'error');
       return;
     }
+    [...courses.map((p) => ['courses', p.id]),
+      ...internships.map((p) => ['internships', p.id]),
+      ...dualPrograms.map((p) => ['dualPrograms', p.id])].forEach(([collection, id]) => {
+      ConvosisApi.deleteSharedRecord(organization?.orgNumber || 'default', collection, id)
+        .catch((err) => console.warn('Shared record deletion notice:', err));
+    });
     setCourses([]);
     setInternships([]);
     setDualPrograms([]);
@@ -1856,6 +1983,8 @@ export function AcademyProvider({ children }) {
 
   const deleteStudentFeedback = async (feedbackId) => {
     setStudentFeedbacks((prev) => prev.filter((item) => item.id !== feedbackId));
+    ConvosisApi.deleteSharedRecord(organization?.orgNumber || 'default', 'studentFeedbacks', feedbackId)
+      .catch((err) => console.warn('Shared feedback deletion notice:', err));
     if (typeof feedbackId === 'number') {
       try {
         await ConvosisApi.deleteFeedback(feedbackId);
