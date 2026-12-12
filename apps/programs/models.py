@@ -1,7 +1,8 @@
 from decimal import Decimal, ROUND_HALF_UP
 from django.db import models
+from apps.core.models import OwnedModel
 
-class Program(models.Model):
+class Program(OwnedModel):
     PROGRAM_TYPES = (
         ('course', 'Course'),
         ('internship', 'Internship'),
@@ -63,7 +64,7 @@ class Program(models.Model):
         super().save(*args, **kwargs)
 
 
-class Module(models.Model):
+class Module(OwnedModel):
     program = models.ForeignKey(Program, related_name='modules', on_delete=models.CASCADE)
     module_code = models.CharField(max_length=50, default='Module 1')
     title = models.CharField(max_length=255)
@@ -77,7 +78,7 @@ class Module(models.Model):
         return f"{self.program.title} - {self.module_code}: {self.title}"
 
 
-class SubModule(models.Model):
+class SubModule(OwnedModel):
     module = models.ForeignKey(Module, related_name='submodules', on_delete=models.CASCADE)
     title = models.CharField(max_length=255)
     hours = models.CharField(max_length=50, default='4 Hours')

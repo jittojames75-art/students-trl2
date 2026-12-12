@@ -13,6 +13,13 @@ class ModuleSerializer(serializers.ModelSerializer):
     class Meta:
         model = Module
         fields = ['id', 'program', 'module_code', 'title', 'weeks', 'order', 'submodules']
+        read_only_fields = ['owner']
+
+    def validate_program(self, value):
+        request = self.context.get('request')
+        if request and value.owner_id != request.user.id:
+            raise serializers.ValidationError('Invalid program.')
+        return value
 
 
 class ProgramSerializer(serializers.ModelSerializer):
@@ -29,4 +36,5 @@ class ProgramSerializer(serializers.ModelSerializer):
             'instructor_name', 'instructor_role', 'mentor_name',
             'modules', 'created_at', 'updated_at'
         ]
+        read_only_fields = ['owner']
 

@@ -5,6 +5,13 @@ class InstallmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Installment
         fields = '__all__'
+        read_only_fields = ['owner']
+
+    def validate_student(self, value):
+        request = self.context.get('request')
+        if request and value.owner_id != request.user.id:
+            raise serializers.ValidationError('Invalid student.')
+        return value
 
 
 class PaymentReceiptSerializer(serializers.ModelSerializer):
@@ -14,6 +21,19 @@ class PaymentReceiptSerializer(serializers.ModelSerializer):
     class Meta:
         model = PaymentReceipt
         fields = '__all__'
+        read_only_fields = ['owner']
+
+    def validate_student(self, value):
+        request = self.context.get('request')
+        if request and value.owner_id != request.user.id:
+            raise serializers.ValidationError('Invalid student.')
+        return value
+
+    def validate_installment(self, value):
+        request = self.context.get('request')
+        if value is not None and request and value.owner_id != request.user.id:
+            raise serializers.ValidationError('Invalid installment.')
+        return value
 
 
 class StudentSerializer(serializers.ModelSerializer):
@@ -22,6 +42,13 @@ class StudentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Student
         fields = '__all__'
+        read_only_fields = ['owner']
+
+    def validate_program(self, value):
+        request = self.context.get('request')
+        if value is not None and request and value.owner_id != request.user.id:
+            raise serializers.ValidationError('Invalid program.')
+        return value
 
 
 class StudentFeedbackSerializer(serializers.ModelSerializer):
@@ -41,6 +68,12 @@ class StudentFeedbackSerializer(serializers.ModelSerializer):
             'admin_response', 'responded_by', 'responded_at',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'owner', 'created_at', 'updated_at']
+
+    def validate_student(self, value):
+        request = self.context.get('request')
+        if value is not None and request and value.owner_id != request.user.id:
+            raise serializers.ValidationError('Invalid student.')
+        return value
 
 

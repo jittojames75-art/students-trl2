@@ -5,6 +5,7 @@ import uuid
 User = get_user_model()
 
 class Organization(models.Model):
+    owner = models.ForeignKey(User, related_name='owned_organizations', on_delete=models.CASCADE, null=True, blank=True)
     name = models.CharField(max_length=255, default='Convosis Technologies Private Limited')
     org_number = models.CharField(max_length=64, unique=True, db_index=True)
     legal_name = models.CharField(max_length=255, blank=True, default='Convosis Technologies Private Limited')
@@ -46,6 +47,7 @@ class UserProfile(models.Model):
 class SharedRecord(models.Model):
     """Lossless storage for frontend records not represented by relational models."""
     organization_key = models.CharField(max_length=64, default='default', db_index=True)
+    owner = models.ForeignKey(User, related_name='shared_records', on_delete=models.CASCADE, null=True, blank=True)
     collection = models.CharField(max_length=64, db_index=True)
     record_id = models.CharField(max_length=255)
     data = models.JSONField(default=dict)
@@ -60,3 +62,20 @@ class SharedRecord(models.Model):
 
     def __str__(self):
         return f"{self.organization_key}/{self.collection}/{self.record_id}"
+
+
+class OwnedModel(models.Model):
+    """Common owner boundary for account-private application data."""
+    owner = models.ForeignKey(User, related_name='%(app_label)s_%(class)s_records', on_delete=models.CASCADE, null=True, blank=True, db_index=True)
+
+    class Meta:
+        abstract = True
+
+
+class OwnedViewSetMixin:
+    """Restrict list/detail lookups and assign ownership exclusively server-side."""
+    def get_queryset(self):
+        return super().get_queryset().filter(owner=self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)

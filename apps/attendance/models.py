@@ -1,8 +1,9 @@
 from django.db import models
 from apps.students.models import Student
 from apps.programs.models import Program
+from apps.core.models import OwnedModel
 
-class AttendanceRecord(models.Model):
+class AttendanceRecord(OwnedModel):
     STATUS_CHOICES = (
         ('present', 'Present'),
         ('absent', 'Absent'),

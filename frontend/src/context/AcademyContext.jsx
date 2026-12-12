@@ -21,6 +21,19 @@ function preserveInvalidStorageValue(key) {
   }
 }
 
+function clearAccountScopedStorage() {
+  const keys = [
+    'nexus_courses', 'nexus_internships', 'nexus_dual_programs', 'nexus_students',
+    'nexus_templates', 'nexus_email_logs', 'nexus_attendance', 'nexus_settings',
+    'nexus_student_feedbacks', 'convosis_organization', 'convosis_company_logo',
+    'convosis_company_signature', 'convosis_user', 'convosis_active_sessions'
+  ];
+  keys.forEach((key) => {
+    localStorage.removeItem(key);
+    localStorage.removeItem(`${key}_recovery_backup`);
+  });
+}
+
 export function AcademyProvider({ children }) {
   const sharedHydrated = useRef(false);
   const sharedSynced = useRef(null);
@@ -317,6 +330,8 @@ export function AcademyProvider({ children }) {
   });
 
   const [currentUser, setCurrentUser] = useState(() => {
+    const token = localStorage.getItem('convosis_auth_token');
+    if (!token || !/^[a-f0-9]{40}$/i.test(token)) return null;
     const saved = localStorage.getItem('convosis_user');
     if (saved) {
       try { return JSON.parse(saved); } catch { }
@@ -627,35 +642,29 @@ export function AcademyProvider({ children }) {
 
   // Multiple Login Users - Fast User Switching
   const switchAccount = (userId) => {
-    const target = activeSessions.find(s => s.id === userId || s.username === userId);
-    if (target) {
-      setCurrentUser(target);
-      addToast(`Switched active profile to ${target.fullName || target.username} (${target.role})`, 'info');
-    }
+    // A client-side profile switch is not an authentication event. Require a fresh login.
+    logoutAll();
+    setIsAuthModalOpen(true);
+    setAuthMode('login');
   };
 
   const logoutAccount = (userId) => {
-    setActiveSessions((prev) => {
-      const remaining = prev.filter(s => s.id !== userId && s.username !== userId);
-      if (currentUser?.id === userId || currentUser?.username === userId) {
-        const nextUser = remaining.length > 0 ? remaining[0] : null;
-        setCurrentUser(nextUser);
-      }
-      return remaining;
-    });
-    addToast('Account session closed.', 'info');
+    logoutAll();
   };
 
   const logoutAll = () => {
+    ConvosisApi.logout().catch(() => {});
     setActiveSessions([]);
     setCurrentUser(null);
-    localStorage.removeItem('convosis_user');
-    localStorage.removeItem('convosis_active_sessions');
+    localStorage.removeItem('convosis_auth_token');
+    clearAccountScopedStorage();
     addToast('All active sessions have been signed out.', 'info');
   };
 
   const login = async (userOrEmail, password) => {
     const res = await ConvosisApi.login(userOrEmail, password);
+    clearAccountScopedStorage();
+    window.location.reload();
     const user = {
       ...res.user,
       fullName: `${res.user.first_name || ''} ${res.user.last_name || ''}`.trim() || res.user.username,
@@ -683,6 +692,8 @@ export function AcademyProvider({ children }) {
 
   const register = async (userData) => {
     const res = await ConvosisApi.register(userData);
+    clearAccountScopedStorage();
+    window.location.reload();
     const user = {
       ...res.user,
       fullName: userData.full_name || res.user.username,
@@ -710,9 +721,7 @@ export function AcademyProvider({ children }) {
   };
 
   const logout = () => {
-    if (currentUser) {
-      logoutAccount(currentUser.id);
-    }
+    logoutAll();
   };
 
   // Record a payment for an installment, custom amount, or full settlement

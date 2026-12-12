@@ -1,4 +1,4 @@
-from rest_framework import status, views, viewsets
+from rest_framework import status, views, viewsets, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -11,7 +11,7 @@ from apps.core.serializers import OrganizationSerializer, UserSerializer, Regist
 from apps.programs.models import Program
 from apps.students.models import Student, Installment, PaymentReceipt
 from apps.attendance.models import AttendanceRecord
-import uuid
+from rest_framework.authtoken.models import Token
 
 User = get_user_model()
 
@@ -25,8 +25,7 @@ class SharedDataView(APIView):
     }
 
     def get(self, request):
-        organization_key = request.query_params.get('organization', 'default')[:64]
-        records = SharedRecord.objects.filter(organization_key=organization_key, is_deleted=False)
+        records = SharedRecord.objects.filter(owner=request.user, is_deleted=False)
         data = {name: [] for name in self.COLLECTIONS}
         for record in records:
             data.setdefault(record.collection, []).append(record.data)
@@ -37,7 +36,7 @@ class SharedDataView(APIView):
         return Response({'collections': data})
 
     def put(self, request):
-        organization_key = str(request.data.get('organization', 'default'))[:64]
+        organization_key = str(request.user.pk)
         collections = request.data.get('collections', {})
         if not isinstance(collections, dict):
             return Response({'detail': 'collections must be an object'}, status=status.HTTP_400_BAD_REQUEST)
@@ -52,6 +51,7 @@ class SharedDataView(APIView):
                         item = {'value': item}
                     record_id = str(item.get('id') or item.get('studentId') or f'{name}-{index}')
                     SharedRecord.objects.update_or_create(
+                        owner=request.user,
                         organization_key=organization_key,
                         collection=name,
                         record_id=record_id,
@@ -62,19 +62,25 @@ class SharedDataView(APIView):
         return Response({'saved': saved})
 
     def delete(self, request):
-        organization_key = str(request.data.get('organization', 'default'))[:64]
+        organization_key = str(request.user.pk)
         collection = request.data.get('collection')
         record_id = str(request.data.get('id', ''))
         if collection not in self.COLLECTIONS or not record_id:
             return Response({'detail': 'A valid collection and id are required'}, status=status.HTTP_400_BAD_REQUEST)
         changed = SharedRecord.objects.filter(
-            organization_key=organization_key, collection=collection, record_id=record_id,
+            owner=request.user, organization_key=organization_key, collection=collection, record_id=record_id,
         ).update(is_deleted=True)
         return Response({'deleted': changed})
 
 class OrganizationViewSet(viewsets.ModelViewSet):
-    queryset = Organization.objects.all().order_by('-created_at')
+    queryset = Organization.objects.none()
     serializer_class = OrganizationSerializer
+
+    def get_queryset(self):
+        return Organization.objects.filter(owner=self.request.user).order_by('-created_at')
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)
 
     @action(detail=False, methods=['get'])
     def verify_number(self, request):
@@ -83,7 +89,7 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         if not number:
             return Response({"error": "number query parameter required"}, status=status.HTTP_400_BAD_REQUEST)
         
-        exists = Organization.objects.filter(org_number__iexact=number).exists()
+        exists = Organization.objects.filter(owner=request.user, org_number__iexact=number).exists()
         return Response({
             "org_number": number,
             "exists": exists,
@@ -94,11 +100,14 @@ class OrganizationViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def current(self, request):
         """Retrieve the primary active organization"""
-        org = get_primary_organization()
+        org = Organization.objects.filter(owner=request.user).order_by('created_at').first()
+        if org is None:
+            org = Organization.objects.create(owner=request.user, org_number=Organization.generate_unique_number(), name=f"{request.user.username}'s Workspace")
         return Response(OrganizationSerializer(org).data)
 
 
 class RegisterView(views.APIView):
+    permission_classes = [permissions.AllowAny]
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         if serializer.is_valid():
@@ -109,42 +118,54 @@ class RegisterView(views.APIView):
                 "message": "User registered successfully",
                 "user": user_data,
                 "organization": OrganizationSerializer(organization).data,
-                "token": str(uuid.uuid4())
+                "token": Token.objects.get_or_create(user=user)[0].key
             }, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class LoginView(views.APIView):
+    permission_classes = [permissions.AllowAny]
     def post(self, request):
         serializer = LoginSerializer(data=request.data)
         if serializer.is_valid():
             user = serializer.validated_data['user']
-            organization = get_primary_organization()
             profile, _ = UserProfile.objects.get_or_create(
                 user=user,
                 defaults={
-                    'organization': organization,
                     'role': 'Super Admin' if user.is_superuser else ('Admin / Faculty' if user.is_staff else 'Staff'),
                 },
             )
-            if profile.organization_id is None:
+            organization = profile.organization
+            if organization is None:
+                organization = Organization.objects.create(owner=user, org_number=Organization.generate_unique_number(), name=f"{user.username}'s Workspace")
                 profile.organization = organization
                 profile.save(update_fields=['organization'])
-            organization = profile.organization
             user_data = UserSerializer(user).data
+            # Rotate credentials on every successful login to invalidate an older account session.
+            Token.objects.filter(user=user).delete()
+            token, _ = Token.objects.get_or_create(user=user)
 
             return Response({
                 "message": "Login successful",
                 "user": user_data,
                 "organization": OrganizationSerializer(organization).data,
-                "token": str(uuid.uuid4())
+                "token": token.key
             }, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
+class LogoutView(views.APIView):
+    def post(self, request):
+        Token.objects.filter(user=request.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class UserViewSet(viewsets.ModelViewSet):
-    queryset = User.objects.all().order_by('-date_joined')
+    queryset = User.objects.none()
     serializer_class = UserSerializer
+
+    def get_queryset(self):
+        return User.objects.filter(pk=self.request.user.pk)
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -158,24 +179,24 @@ class UserViewSet(viewsets.ModelViewSet):
 
 class AdminStatsView(views.APIView):
     def get(self, request):
-        total_programs = Program.objects.count()
-        total_students = Student.objects.count()
-        total_installments = Installment.objects.count()
-        paid_installments = Installment.objects.filter(status='paid').count()
-        overdue_installments = Installment.objects.filter(status='overdue').count()
+        total_programs = Program.objects.filter(owner=request.user).count()
+        total_students = Student.objects.filter(owner=request.user).count()
+        total_installments = Installment.objects.filter(owner=request.user).count()
+        paid_installments = Installment.objects.filter(owner=request.user, status='paid').count()
+        overdue_installments = Installment.objects.filter(owner=request.user, status='overdue').count()
         
         # Receipts capture custom/partial amounts. Also include historical
         # paid installments (such as admission-time payments) with no receipt.
-        receipt_total = PaymentReceipt.objects.aggregate(total=Sum('amount'))['total'] or 0
-        unreceipted_total = Installment.objects.filter(
+        receipt_total = PaymentReceipt.objects.filter(owner=request.user).aggregate(total=Sum('amount'))['total'] or 0
+        unreceipted_total = Installment.objects.filter(owner=request.user,
             status='paid', receipts__isnull=True
         ).aggregate(total=Sum('amount'))['total'] or 0
         total_collected = receipt_total + unreceipted_total
         
-        total_pending = Student.objects.aggregate(total=Sum('remaining_balance'))['total'] or 0
+        total_pending = Student.objects.filter(owner=request.user).aggregate(total=Sum('remaining_balance'))['total'] or 0
 
-        total_users = User.objects.count()
-        org = Organization.objects.first()
+        total_users = 1
+        org = Organization.objects.filter(owner=request.user).first()
         
         return Response({
             "total_programs": total_programs,

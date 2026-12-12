@@ -3,13 +3,14 @@ from rest_framework.response import Response
 from .models import EmailTemplate, EmailLog
 from .serializers import EmailTemplateSerializer, EmailLogSerializer
 from apps.students.models import Student
+from apps.core.models import OwnedViewSetMixin
 
-class EmailTemplateViewSet(viewsets.ModelViewSet):
+class EmailTemplateViewSet(OwnedViewSetMixin, viewsets.ModelViewSet):
     queryset = EmailTemplate.objects.all()
     serializer_class = EmailTemplateSerializer
 
 
-class EmailLogViewSet(viewsets.ModelViewSet):
+class EmailLogViewSet(OwnedViewSetMixin, viewsets.ModelViewSet):
     queryset = EmailLog.objects.all()
     serializer_class = EmailLogSerializer
 
@@ -17,13 +18,14 @@ class EmailLogViewSet(viewsets.ModelViewSet):
 class TriggerReminderAPIView(views.APIView):
     def post(self, request):
         """Dispatches automated installment due reminders to all pending students"""
-        students = Student.objects.filter(payment_mode='installment', remaining_balance__gt=0)
+        students = Student.objects.filter(owner=request.user, payment_mode='installment', remaining_balance__gt=0)
         dispatched_count = 0
         
         for student in students:
             pending_inst = student.installments.filter(status__in=['pending', 'overdue']).first()
             if pending_inst:
                 EmailLog.objects.create(
+                    owner=request.user,
                     student=student,
                     student_name=student.name,
                     email=student.email,

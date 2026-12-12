@@ -15,6 +15,7 @@ from .serializers import (
     StudentFeedbackSerializer,
 )
 from datetime import date
+from apps.core.models import OwnedViewSetMixin
 
 
 def _to_decimal(val, default='0'):
@@ -41,7 +42,7 @@ class InstallmentInputSerializer(serializers.Serializer):
     note = serializers.CharField(required=False, allow_blank=True, default='')
 
 
-class StudentViewSet(viewsets.ModelViewSet):
+class StudentViewSet(OwnedViewSetMixin, viewsets.ModelViewSet):
     queryset = Student.objects.all().prefetch_related('installments')
     serializer_class = StudentSerializer
     filter_backends = [filters.SearchFilter]
@@ -71,13 +72,14 @@ class StudentViewSet(viewsets.ModelViewSet):
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        student = serializer.save()
+        student = serializer.save(owner=request.user)
 
         # Create installments if provided
         for inst in validated_installments:
             month = inst.get('month', 1)
             installment = Installment.objects.create(
                 student=student,
+                owner=request.user,
                 month=month,
                 title=inst.get('title') or f'Month {month} Installment',
                 **{key: value for key, value in inst.items() if key not in ('month', 'title')},
@@ -91,6 +93,7 @@ class StudentViewSet(viewsets.ModelViewSet):
                 PaymentReceipt.objects.create(
                     receipt_number=receipt_number,
                     student=student,
+                    owner=request.user,
                     installment=installment,
                     amount=installment.amount,
                     payment_date=installment.paid_date or installment.due_date,
@@ -105,7 +108,7 @@ class StudentViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def record_payment(self, request, pk=None):
         try:
-            student = Student.objects.select_for_update().get(pk=pk)
+            student = Student.objects.select_for_update().get(pk=pk, owner=request.user)
         except Student.DoesNotExist:
             return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
         installment_id = request.data.get('installment_id')
@@ -161,6 +164,7 @@ class StudentViewSet(viewsets.ModelViewSet):
 
         # Create Receipt
         receipt = PaymentReceipt.objects.create(
+            owner=request.user,
             receipt_number=transaction_ref,
             student=student,
             installment=installment,
@@ -170,7 +174,7 @@ class StudentViewSet(viewsets.ModelViewSet):
             remaining_balance=student.remaining_balance
         )
 
-        refreshed_student = Student.objects.prefetch_related('installments').get(pk=student.pk)
+        refreshed_student = Student.objects.prefetch_related('installments').get(pk=student.pk, owner=request.user)
         return Response({
             'message': 'Payment settled and receipt generated',
             'receipt': PaymentReceiptSerializer(receipt).data,
@@ -242,6 +246,7 @@ class StudentViewSet(viewsets.ModelViewSet):
                 kept_ids.append(inst.id)
             elif replace_installments:
                 created_inst = Installment.objects.create(
+                    owner=request.user,
                     student=student,
                     month=int(inst_data.get('month') or (idx + 1)),
                     title=inst_data.get('title') or f"Month {idx + 1} Installment",
@@ -258,24 +263,24 @@ class StudentViewSet(viewsets.ModelViewSet):
         if replace_installments:
             student.installments.exclude(id__in=kept_ids).delete()
 
-        refreshed_student = Student.objects.prefetch_related('installments').get(pk=student.pk)
+        refreshed_student = Student.objects.prefetch_related('installments').get(pk=student.pk, owner=request.user)
         return Response({
             'message': 'Fee and due amount adjusted successfully',
             'student': StudentSerializer(refreshed_student).data
         })
 
 
-class InstallmentViewSet(viewsets.ModelViewSet):
+class InstallmentViewSet(OwnedViewSetMixin, viewsets.ModelViewSet):
     queryset = Installment.objects.all()
     serializer_class = InstallmentSerializer
 
 
-class PaymentReceiptViewSet(viewsets.ModelViewSet):
+class PaymentReceiptViewSet(OwnedViewSetMixin, viewsets.ModelViewSet):
     queryset = PaymentReceipt.objects.all().select_related('student')
     serializer_class = PaymentReceiptSerializer
 
 
-class StudentFeedbackViewSet(viewsets.ModelViewSet):
+class StudentFeedbackViewSet(OwnedViewSetMixin, viewsets.ModelViewSet):
     queryset = StudentFeedback.objects.all().select_related('student')
     serializer_class = StudentFeedbackSerializer
     filter_backends = [filters.SearchFilter]
@@ -330,7 +335,7 @@ class StudentFeedbackViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'])
     def summary(self, request):
-        qs = StudentFeedback.objects.all()
+        qs = self.get_queryset()
         total = qs.count()
         agg = qs.aggregate(
             avg_overall=Avg('overall_rating'),

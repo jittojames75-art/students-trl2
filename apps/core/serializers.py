@@ -56,6 +56,7 @@ class UserSerializer(serializers.ModelSerializer):
             'is_staff', 'is_superuser', 'is_active', 'date_joined', 
             'role', 'organization', 'organization_number'
         ]
+        read_only_fields = ['id', 'is_staff', 'is_superuser', 'is_active', 'date_joined', 'role', 'organization', 'organization_number']
 
     def get_role(self, obj):
         if hasattr(obj, 'profile') and obj.profile.role:
@@ -79,10 +80,9 @@ class UserSerializer(serializers.ModelSerializer):
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=6)
     full_name = serializers.CharField(write_only=True, required=False, default='')
-    role = serializers.CharField(write_only=True, required=False, default='Admin')
     class Meta:
         model = User
-        fields = ['username', 'email', 'password', 'full_name', 'role']
+        fields = ['username', 'email', 'password', 'full_name']
 
     @transaction.atomic
     def create(self, validated_data):
@@ -90,7 +90,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         email = validated_data.get('email', '')
         password = validated_data['password']
         full_name = validated_data.get('full_name', '')
-        role = validated_data.get('role', 'Admin')
+        role = 'Staff'
 
         first_name = full_name.split(' ')[0] if full_name else username
         last_name = ' '.join(full_name.split(' ')[1:]) if full_name and ' ' in full_name else ''
@@ -103,15 +103,14 @@ class RegisterSerializer(serializers.ModelSerializer):
             last_name=last_name
         )
 
-        if role in ['Super Admin', 'Admin']:
-            user.is_staff = True
-        if role == 'Super Admin':
-            user.is_superuser = True
-        user.save()
 
-        # All new users join the primary organization. If this is the first
-        # account, create that organization with a unique number automatically.
-        organization = get_primary_organization()
+        # Every account gets a private workspace; no organization is shared by default.
+        organization = Organization.objects.create(
+            owner=user,
+            org_number=Organization.generate_unique_number(),
+            name=f"{username}'s Workspace",
+            legal_name=f"{username}'s Workspace",
+        )
 
         # Create Profile
         UserProfile.objects.create(

@@ -6,6 +6,12 @@ const apiOrigin = configuredApiUrl
 export const API_BASE_URL = `${apiOrigin.replace(/\/+$/, '').replace(/\/api$/i, '')}/api`;
 export const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api$/, '');
 
+const authenticatedFetch = (url, options = {}) => {
+  const token = localStorage.getItem('convosis_auth_token');
+  const headers = new Headers(options.headers || {});
+  if (token) headers.set('Authorization', `Token ${token}`);
+  return window.fetch(url, { ...options, headers });
+};
 async function parseError(res, fallbackMessage) {
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
@@ -32,13 +38,13 @@ async function parseJsonResponse(res, fallbackMessage) {
  */
 export const ConvosisApi = {
   async getSharedData(organization = 'default') {
-    const res = await fetch(`${API_BASE_URL}/shared-data/?organization=${encodeURIComponent(organization)}`);
+    const res = await authenticatedFetch(`${API_BASE_URL}/shared-data/?organization=${encodeURIComponent(organization)}`);
     if (!res.ok) throw new Error('Failed to load shared database data');
     return res.json();
   },
 
   async saveSharedData(organization, collections) {
-    const res = await fetch(`${API_BASE_URL}/shared-data/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/shared-data/`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ organization, collections })
@@ -48,7 +54,7 @@ export const ConvosisApi = {
   },
 
   async deleteSharedRecord(organization, collection, id) {
-    const res = await fetch(`${API_BASE_URL}/shared-data/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/shared-data/`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ organization, collection, id })
@@ -60,7 +66,7 @@ export const ConvosisApi = {
   // Check backend server status
   async checkHealth() {
     try {
-      const response = await fetch(`${API_BASE_URL}/programs/`, {
+      const response = await authenticatedFetch(`${API_BASE_URL}/programs/`, {
         method: 'GET',
         headers: { 'Accept': 'application/json' }
       });
@@ -72,19 +78,19 @@ export const ConvosisApi = {
 
   // Organization Management (Unique Org Number)
   async getOrganization() {
-    const res = await fetch(`${API_BASE_URL}/organizations/current/`);
+    const res = await authenticatedFetch(`${API_BASE_URL}/organizations/current/`);
     if (!res.ok) throw new Error('Failed to fetch organization');
     return res.json();
   },
 
   async verifyOrgNumber(number) {
-    const res = await fetch(`${API_BASE_URL}/organizations/verify_number/?number=${encodeURIComponent(number)}`);
+    const res = await authenticatedFetch(`${API_BASE_URL}/organizations/verify_number/?number=${encodeURIComponent(number)}`);
     if (!res.ok) throw new Error('Failed to verify organization number');
     return res.json();
   },
 
   async updateOrganization(orgId, orgData) {
-    const res = await fetch(`${API_BASE_URL}/organizations/${orgId}/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/organizations/${orgId}/`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(orgData)
@@ -98,7 +104,7 @@ export const ConvosisApi = {
 
   // Authentication & Multi-User Support
   async login(username, password) {
-    const res = await fetch(`${API_BASE_URL}/auth/login/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/auth/login/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password })
@@ -108,11 +114,12 @@ export const ConvosisApi = {
       const msg = data.non_field_errors?.[0] || data.detail || 'Login failed. Invalid credentials.';
       throw new Error(msg);
     }
+    localStorage.setItem('convosis_auth_token', data.token);
     return data;
   },
 
   async register(userData) {
-    const res = await fetch(`${API_BASE_URL}/auth/register/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/auth/register/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(userData)
@@ -122,17 +129,22 @@ export const ConvosisApi = {
       const msg = data.username?.[0] || data.email?.[0] || data.password?.[0] || 'Registration failed.';
       throw new Error(msg);
     }
+    localStorage.setItem('convosis_auth_token', data.token);
     return data;
   },
 
+  async logout() {
+    return authenticatedFetch(`${API_BASE_URL}/auth/logout/`, { method: 'POST' });
+  },
+
   async getUsers() {
-    const res = await fetch(`${API_BASE_URL}/users/`);
+    const res = await authenticatedFetch(`${API_BASE_URL}/users/`);
     if (!res.ok) throw new Error('Failed to fetch users');
     return res.json();
   },
 
   async deleteUser(userId) {
-    const res = await fetch(`${API_BASE_URL}/users/${userId}/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/users/${userId}/`, {
       method: 'DELETE'
     });
     if (!res.ok) {
@@ -143,20 +155,20 @@ export const ConvosisApi = {
   },
 
   async getAdminStats() {
-    const res = await fetch(`${API_BASE_URL}/admin/stats/`);
+    const res = await authenticatedFetch(`${API_BASE_URL}/admin/stats/`);
     if (!res.ok) throw new Error('Failed to fetch admin stats');
     return res.json();
   },
 
   // Programs (Courses & Internships)
   async getPrograms() {
-    const res = await fetch(`${API_BASE_URL}/programs/`);
+    const res = await authenticatedFetch(`${API_BASE_URL}/programs/`);
     if (!res.ok) throw new Error('Failed to fetch programs');
     return res.json();
   },
 
   async createProgram(programData) {
-    const res = await fetch(`${API_BASE_URL}/programs/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/programs/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(programData)
@@ -169,7 +181,7 @@ export const ConvosisApi = {
   },
 
   async updateProgram(programId, programData) {
-    const res = await fetch(`${API_BASE_URL}/programs/${programId}/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/programs/${programId}/`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(programData)
@@ -181,7 +193,7 @@ export const ConvosisApi = {
   },
 
   async deleteProgram(programId) {
-    const res = await fetch(`${API_BASE_URL}/programs/${programId}/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/programs/${programId}/`, {
       method: 'DELETE'
     });
     if (!res.ok) {
@@ -191,7 +203,7 @@ export const ConvosisApi = {
   },
 
   async createModule(programId, moduleData) {
-    const res = await fetch(`${API_BASE_URL}/modules/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/modules/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ program: programId, ...moduleData })
@@ -201,14 +213,14 @@ export const ConvosisApi = {
   },
 
   async deleteModule(moduleId) {
-    const res = await fetch(`${API_BASE_URL}/modules/${moduleId}/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/modules/${moduleId}/`, {
       method: 'DELETE'
     });
     return res.ok;
   },
 
   async createSubmodule(moduleId, subData) {
-    const res = await fetch(`${API_BASE_URL}/submodules/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/submodules/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ module: moduleId, ...subData })
@@ -218,7 +230,7 @@ export const ConvosisApi = {
   },
 
   async deleteSubmodule(submoduleId) {
-    const res = await fetch(`${API_BASE_URL}/submodules/${submoduleId}/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/submodules/${submoduleId}/`, {
       method: 'DELETE'
     });
     return res.ok;
@@ -226,13 +238,13 @@ export const ConvosisApi = {
 
   // Students & Admissions
   async getStudents() {
-    const res = await fetch(`${API_BASE_URL}/students/`);
+    const res = await authenticatedFetch(`${API_BASE_URL}/students/`);
     if (!res.ok) throw new Error('Failed to fetch students');
     return res.json();
   },
 
   async createStudent(studentData) {
-    const res = await fetch(`${API_BASE_URL}/students/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/students/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(studentData)
@@ -242,7 +254,7 @@ export const ConvosisApi = {
   },
 
   async updateStudent(studentId, studentData) {
-    const res = await fetch(`${API_BASE_URL}/students/${studentId}/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/students/${studentId}/`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(studentData)
@@ -252,7 +264,7 @@ export const ConvosisApi = {
   },
 
   async deleteStudent(studentId) {
-    const res = await fetch(`${API_BASE_URL}/students/${studentId}/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/students/${studentId}/`, {
       method: 'DELETE'
     });
     if (!res.ok) {
@@ -263,7 +275,7 @@ export const ConvosisApi = {
 
   // Fees & Installments
   async recordPayment(studentId, payload) {
-    const res = await fetch(`${API_BASE_URL}/students/${studentId}/record-payment/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/students/${studentId}/record-payment/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -273,7 +285,7 @@ export const ConvosisApi = {
   },
 
   async adjustFee(studentId, payload) {
-    const res = await fetch(`${API_BASE_URL}/students/${studentId}/adjust-fee/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/students/${studentId}/adjust-fee/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -284,7 +296,7 @@ export const ConvosisApi = {
 
   // Attendance
   async recordAttendanceBulk(payload) {
-    const res = await fetch(`${API_BASE_URL}/attendance/bulk-mark/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/attendance/bulk-mark/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -295,7 +307,7 @@ export const ConvosisApi = {
 
   // Email Reminders
   async triggerDueReminders() {
-    const res = await fetch(`${API_BASE_URL}/trigger-due-reminders/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/trigger-due-reminders/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
     });
@@ -305,13 +317,13 @@ export const ConvosisApi = {
 
   // Student Feedback
   async getFeedbacks() {
-    const res = await fetch(`${API_BASE_URL}/feedback/`);
+    const res = await authenticatedFetch(`${API_BASE_URL}/feedback/`);
     if (!res.ok) throw new Error('Failed to fetch student feedback');
     return res.json();
   },
 
   async createFeedback(payload) {
-    const res = await fetch(`${API_BASE_URL}/feedback/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/feedback/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -324,7 +336,7 @@ export const ConvosisApi = {
   },
 
   async respondToFeedback(feedbackId, payload) {
-    const res = await fetch(`${API_BASE_URL}/feedback/${feedbackId}/respond/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/feedback/${feedbackId}/respond/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -334,7 +346,7 @@ export const ConvosisApi = {
   },
 
   async updateFeedback(feedbackId, payload) {
-    const res = await fetch(`${API_BASE_URL}/feedback/${feedbackId}/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/feedback/${feedbackId}/`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -344,7 +356,7 @@ export const ConvosisApi = {
   },
 
   async deleteFeedback(feedbackId) {
-    const res = await fetch(`${API_BASE_URL}/feedback/${feedbackId}/`, {
+    const res = await authenticatedFetch(`${API_BASE_URL}/feedback/${feedbackId}/`, {
       method: 'DELETE'
     });
     if (!res.ok) throw new Error('Failed to delete feedback');

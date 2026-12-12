@@ -1,7 +1,8 @@
 from django.db import models
 from apps.programs.models import Program
+from apps.core.models import OwnedModel
 
-class Student(models.Model):
+class Student(OwnedModel):
     PAYMENT_MODES = (
         ('full', 'Full Tuition'),
         ('installment', '3-Month Installments'),
@@ -37,7 +38,7 @@ class Student(models.Model):
         return f"{self.name} ({self.student_id})"
 
 
-class Installment(models.Model):
+class Installment(OwnedModel):
     STATUS_CHOICES = (
         ('paid', 'Paid'),
         ('pending', 'Pending'),
@@ -63,7 +64,7 @@ class Installment(models.Model):
         return f"{self.student.name} - Month {self.month} ({self.status})"
 
 
-class PaymentReceipt(models.Model):
+class PaymentReceipt(OwnedModel):
     receipt_number = models.CharField(max_length=100, unique=True, primary_key=True)
     student = models.ForeignKey(Student, related_name='receipts', on_delete=models.CASCADE)
     installment = models.ForeignKey(Installment, related_name='receipts', on_delete=models.SET_NULL, null=True, blank=True)
@@ -79,7 +80,7 @@ class PaymentReceipt(models.Model):
         return f"Receipt #{self.receipt_number} - {self.student.name}"
 
 
-class StudentFeedback(models.Model):
+class StudentFeedback(OwnedModel):
     CATEGORY_CHOICES = (
         ('course_content', 'Course Content & Curriculum'),
         ('instructor', 'Instructor & Mentorship'),

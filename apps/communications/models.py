@@ -1,7 +1,8 @@
 from django.db import models
 from apps.students.models import Student
+from apps.core.models import OwnedModel
 
-class EmailTemplate(models.Model):
+class EmailTemplate(OwnedModel):
     TEMPLATE_TYPES = (
         ('admission', 'Admission Kit'),
         ('fee_reminder', 'Installment Due Reminder'),
@@ -24,7 +25,7 @@ class EmailTemplate(models.Model):
         return f"{self.name} ({self.type})"
 
 
-class EmailLog(models.Model):
+class EmailLog(OwnedModel):
     student = models.ForeignKey(Student, related_name='email_logs', on_delete=models.SET_NULL, null=True, blank=True)
     student_name = models.CharField(max_length=150)
     email = models.EmailField()
